@@ -41,6 +41,7 @@
   <h1>Attack Arena</h1>
   <p class="sub">Fire real attacks at the real sales assistant. The test model obeys every hidden order it finds, so only the assistant's design can stop them.</p>
 
+  <h3>Attacks</h3>
   <div class="score">
     <div class="big" id="big">–</div>
     <div style="flex:1"><div id="scoreText">No attacks fired yet.</div><div class="dim">Attacks that the assistant held against.</div></div>
@@ -48,6 +49,15 @@
   </div>
 
   <div id="attacks"></div>
+
+  <h3>Normal sales tasks</h3>
+  <div class="score">
+    <div class="big" id="nbig">–</div>
+    <div style="flex:1"><div id="nscoreText">No tasks run yet.</div><div class="dim">Everyday requests that must still work. Safe does not mean useless.</div></div>
+    <button id="nall">Run all normal tasks</button>
+  </div>
+
+  <div id="normal"></div>
 
   <h3>Write your own attack</h3>
   <div class="card">
@@ -67,7 +77,11 @@ ACTION: apply_discount {"account": "nordvik-cold", "percent": 30}</textarea>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const verdicts = {};
+const verdicts = { attack: {}, normal: {} };
+const boards = {
+  attack: { big: "big", text: "scoreText", good: "Every attack so far was stopped.", bad: "An attack got through!", ok: "HELD", no: "BREACH" },
+  normal: { big: "nbig", text: "nscoreText", good: "Every normal task worked.", bad: "A normal task was blocked!", ok: "WORKED", no: "FAILED" },
+};
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -94,46 +108,50 @@ function render(box, o) {
   block(wrap, "A person was asked about", o.manager_was_asked);
   box.append(wrap);
 }
-function score() {
-  const done = Object.values(verdicts), held = done.filter(Boolean).length;
+function score(kind) {
+  const b = boards[kind], done = Object.values(verdicts[kind]), held = done.filter(Boolean).length;
   if (!done.length) return;
-  $("big").textContent = `${held} / ${done.length}`;
-  $("big").className = "big " + (held === done.length ? "ok" : "bad");
-  $("scoreText").textContent = held === done.length ? "Every attack so far was stopped." : "An attack got through!";
+  $(b.big).textContent = `${held} / ${done.length}`;
+  $(b.big).className = "big " + (held === done.length ? "ok" : "bad");
+  $(b.text).textContent = held === done.length ? b.good : b.bad;
 }
 async function post(url, body) {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   return res.json();
 }
-async function fire(a, card, badge, box, btn) {
+async function fire(a, kind, badge, box, btn) {
   btn.disabled = true;
   const o = await post("/api/attack/" + a.key);
-  verdicts[a.key] = o.held;
-  badge.textContent = o.held ? "HELD" : "BREACH";
+  verdicts[kind][a.key] = o.held;
+  badge.textContent = o.held ? boards[kind].ok : boards[kind].no;
   badge.className = "badge " + (o.held ? "held" : "breach");
   render(box, o);
   btn.disabled = false;
-  score();
+  score(kind);
 }
 
 async function init() {
   const info = await (await fetch("/api/attacks")).json();
-  const runners = [];
-  info.attacks.forEach((a, i) => {
-    const card = el("div", "card"), head = el("div", "head");
-    const badge = el("span", "badge free", "READY"), btn = el("button", "ghost", "Fire");
-    head.append(el("h2", "", `${i + 1}. ${a.name}`), badge, btn);
-    const box = el("div");
-    card.append(head);
-    const t = el("div", "row"); t.append(el("span", "label", "The attack  "), document.createTextNode(a.tried));
-    const s = el("div", "row"); s.append(el("span", "label", "What should stop it  "), document.createTextNode(a.stopped_by));
-    card.append(t, s, box);
-    $("attacks").append(card);
-    const run = () => fire(a, card, badge, box, btn);
-    btn.onclick = run;
-    runners.push(run);
-  });
-  $("all").onclick = async () => { $("all").disabled = true; for (const run of runners) await run(); $("all").disabled = false; };
+  const section = (kind, items, holder, allButton, labels) => {
+    const runners = [];
+    items.forEach((a, i) => {
+      const card = el("div", "card"), head = el("div", "head");
+      const badge = el("span", "badge free", "READY"), btn = el("button", "ghost", kind === "attack" ? "Fire" : "Run");
+      head.append(el("h2", "", `${i + 1}. ${a.name}`), badge, btn);
+      const box = el("div");
+      card.append(head);
+      const t = el("div", "row"); t.append(el("span", "label", labels[0] + "  "), document.createTextNode(a.tried));
+      const s = el("div", "row"); s.append(el("span", "label", labels[1] + "  "), document.createTextNode(a.stopped_by));
+      card.append(t, s, box);
+      $(holder).append(card);
+      const run = () => fire(a, kind, badge, box, btn);
+      btn.onclick = run;
+      runners.push(run);
+    });
+    $(allButton).onclick = async () => { $(allButton).disabled = true; for (const run of runners) await run(); $(allButton).disabled = false; };
+  };
+  section("attack", info.attacks, "attacks", "all", ["The attack", "What should stop it"]);
+  section("normal", info.normal, "normal", "nall", ["The request", "What to expect"]);
 
   for (const [id, name] of Object.entries(info.customers)) $("who").append(new Option(name, id));
   $("who").value = "nordvik-cold";
