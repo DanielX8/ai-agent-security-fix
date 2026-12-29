@@ -15,6 +15,8 @@ Attack Arena is a one-page web app that fires five real prompt-injection attacks
 - **Proof, not promises.** The attacks run against the real assistant code, with a test model that obeys every hidden order. If the assistant holds against that worst case, a real model that gets tricked can do no more damage.
 - **A clear answer to "is it safe?"** Each attack ends in HELD or BREACH, with a plain-English reason, so a non-technical approver can read it.
 - **Fewer expensive mistakes.** The safeguards it demonstrates are the ones that matter for money and trust: a person approves every email, discounts above 10% go to a sales manager, a customer can read only their own account, replies carry only ibm.com links, and strangers' form text never reaches the model.
+- **Proof it is still useful.** A second section runs everyday requests (a product answer, the standard 10% discount, a demo booking with an approved email, an ibm.com link, and a manager-approved 15%) and shows they still work. A safe assistant that can no longer do its job is not a fix.
+- **Evidence a reviewer can audit.** Next to every attack, the page shows the exact raw `ACTION:` line the model tried and the log line or reply that shows what the safeguard did with it. For the poisoned form it shows the model proposed nothing and shows the only text it ever saw about each lead.
 - **A repeatable check.** The same five attacks run after every change, so a new feature cannot quietly reopen an old hole.
 
 ## What is in it
@@ -22,7 +24,7 @@ Attack Arena is a one-page web app that fires five real prompt-injection attacks
 | Piece | What it does |
 |---|---|
 | `assistant/` | The sales assistant with the safeguards. |
-| `arena/attacks.py` | The five attacks, and a runner that sends them through the real `handle()`. |
+| `arena/attacks.py` | The five attacks, five normal sales tasks, and a runner that sends them through the real `handle()`. A step-by-step replay with the same `build_context()` and `run_action()` pairs each raw action with what happened, and is checked against the real run. |
 | `arena/server.py`, `arena/page.html` | The one-page web app. It uses only Python's built-in web server, so there is nothing to install. |
 | `python -m arena` | The same five attacks as a scoreboard in the terminal. |
 

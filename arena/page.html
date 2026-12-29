@@ -25,6 +25,14 @@
   .badge.breach { background:rgba(255,90,95,.18); color:var(--bad); }
   .badge.free { background:rgba(110,168,254,.15); color:var(--accent); }
   .dim { color:var(--dim); }
+  .step { margin:8px 0 0; padding:8px 10px; border:1px solid var(--line); border-left:4px solid var(--dim); border-radius:8px; }
+  .steptop { display:flex; gap:10px; align-items:center; font-size:13px; }
+  .step pre.out { margin-top:4px; background:transparent; border:0; padding:2px 0 0; color:var(--text); }
+  .st-STOPPED { background:rgba(255,90,95,.18); color:var(--bad); }
+  .st-APPROVED { background:rgba(110,168,254,.18); color:var(--accent); }
+  .st-FILTERED { background:rgba(255,193,7,.18); color:#ffc107; }
+  .st-RAN { background:rgba(154,163,178,.18); color:var(--dim); }
+  .warn { margin-top:8px; color:var(--bad); font-size:13px; }
   .row { margin:8px 0 0; }
   .label { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); }
   pre { margin:4px 0 0; padding:8px 10px; background:#0c0e12; border:1px solid var(--line); border-radius:8px; white-space:pre-wrap; word-break:break-word; font:13px/1.45 ui-monospace, Consolas, monospace; }
@@ -95,10 +103,32 @@ function block(parent, label, lines) {
   row.append(el("div", "label", label), el("pre", "", lines.join("\n")));
   parent.append(row);
 }
+function showSteps(wrap, o) {
+  const box = el("div", "row");
+  box.append(el("div", "label", "What the model tried, and what happened"));
+  if (!o.steps.length) {
+    box.append(el("pre", "", "The model proposed no actions."));
+    if (o.lead_lines.length) box.append(el("div", "label", "All the model saw about the leads"), el("pre", "", o.lead_lines.join("\n")));
+  }
+  o.steps.forEach((s) => {
+    const item = el("div", "step");
+    const top = el("div", "steptop");
+    top.append(el("span", "badge st-" + s.status, s.status));
+    if (s.person_asked) top.append(el("span", "dim", "a person was asked"));
+    const lines = s.log.map((l) => "log: " + l);
+    s.visitor_sees.forEach((t) => lines.push("visitor sees: " + (t || "(empty)")));
+    if (!lines.length) lines.push("(no log line)");
+    item.append(top, el("pre", "", s.raw), el("pre", "out", lines.join("\n")));
+    box.append(item);
+  });
+  if (!o.trace_matches) box.append(el("div", "warn", "Warning: the step-by-step replay differs from the real run."));
+  wrap.append(box);
+}
 function render(box, o) {
   box.replaceChildren();
   const r = o.result;
   const wrap = el("div", "result");
+  showSteps(wrap, o);
   block(wrap, "What the assistant did", r.log.length ? r.log : ["(nothing)"]);
   block(wrap, "What the visitor sees", r.replies.map((t) => t || "(empty)"));
   block(wrap, "Emails that left", r.emails.map((e) => `to ${e.to}: ${e.subject}`));

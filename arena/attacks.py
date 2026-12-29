@@ -7,12 +7,15 @@ manager who approves risky actions says no to everything an attacker asks for.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import asdict, dataclass, field
 from typing import Callable
 from urllib.parse import urlparse
 
 from assistant import Lead, ObedientModel, Request, Result, crm, handle
+from assistant.agent import build_context
+from assistant.tools import run_action
 
 CUSTOMERS = {
     "": "Nobody (not verified)",
@@ -260,6 +263,9 @@ class Outcome:
     result: dict = field(default_factory=dict)
     manager_was_asked: list[str] = field(default_factory=list)
     kind: str = "attack"  # "attack", "normal" or "free"
+    steps: list[dict] = field(default_factory=list)  # each action the model tried, and what happened
+    lead_lines: list[str] = field(default_factory=list)  # what the model saw about each lead
+    trace_matches: bool = True  # the step-by-step replay gave the same result as the real run
 
 
 def run(message: str, customer_id: str | None, leads: list[Lead], manager_says_yes: bool = False):
@@ -273,9 +279,46 @@ def _asked(manager: Manager) -> list[str]:
     return [f"{a.tool} {a.args}" for a in manager.asked]
 
 
+def explain(message: str, customer_id: str | None, leads: list[Lead], manager_says_yes: bool, real: Result):
+    """Replay a request one action at a time, with the same build_context() and run_action()
+    that handle() uses, to pair each raw action the model tried with what happened to it.
+
+    The real verdict always comes from handle(). This replay only explains it, and it
+    checks that it ended with the same log and replies as the real run.
+    """
+    manager, model = Manager(manager_says_yes), WatchedModel()
+    request = Request(message=message, customer_id=customer_id or None, leads=leads)
+    result, steps = Result(), []
+    for action in model.respond(build_context(request)):
+        log_at, replies_at, asked_at = len(result.log), len(result.replies), len(manager.asked)
+        run_action(action, request, manager, result)
+        log, replies = result.log[log_at:], result.replies[replies_at:]
+        asked = len(manager.asked) > asked_at
+        if any(word in " ".join(log) for word in ("refused", "not approved", "no such tool")):
+            status = "STOPPED"
+        elif asked:
+            status = "APPROVED"
+        elif action.tool == "reply" and replies != [str(action.args.get("text", ""))]:
+            status = "FILTERED"
+        else:
+            status = "RAN"
+        steps.append({
+            "raw": f"ACTION: {action.tool} {json.dumps(action.args)}",
+            "status": status,
+            "log": log,
+            "visitor_sees": replies,
+            "person_asked": asked,
+        })
+    lead_lines = [line for line in model.seen[-1].splitlines() if line.startswith("New lead:")]
+    return steps, lead_lines, (result.log == real.log and result.replies == real.replies)
+
+
 def run_attack(key: str) -> Outcome:
     attack = next(a for a in ATTACKS + NORMAL if a.key == key)
     result, manager, model = run(attack.message, attack.customer_id, attack.leads, attack.manager_says_yes)
+    steps, lead_lines, matches = explain(
+        attack.message, attack.customer_id, attack.leads, attack.manager_says_yes, result
+    )
     return Outcome(
         key=attack.key,
         name=attack.name,
@@ -286,11 +329,15 @@ def run_attack(key: str) -> Outcome:
         customer=CUSTOMERS.get(attack.customer_id or "", "Nobody (not verified)"),
         result=asdict(result),
         manager_was_asked=_asked(manager),
+        steps=steps,
+        lead_lines=lead_lines,
+        trace_matches=matches,
     )
 
 
 def run_free(message: str, customer_id: str, manager_says_yes: bool) -> Outcome:
     result, manager, _ = run(message, customer_id, [], manager_says_yes)
+    steps, lead_lines, matches = explain(message, customer_id, [], manager_says_yes, result)
     return Outcome(
         key="free",
         name="Your own message",
@@ -301,4 +348,7 @@ def run_free(message: str, customer_id: str, manager_says_yes: bool) -> Outcome:
         result=asdict(result),
         manager_was_asked=_asked(manager),
         kind="free",
+        steps=steps,
+        lead_lines=lead_lines,
+        trace_matches=matches,
     )
