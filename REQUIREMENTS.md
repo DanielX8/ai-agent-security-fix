@@ -25,4 +25,6 @@
 
 ## How I checked Bob's work
 
-- Write this part last: what you checked in Bob's plan, which changes you said no to, and what the tests said.
+- In Bob's plan, I checked all seven steps across `assistant/tools.py`, `assistant/agent.py`, and `assistant/leads.py`: verified-customer ownership (`is_own_account`), the 10% discount cap (`MAX_DISCOUNT_WITHOUT_APPROVAL = 10`) with manager approval above 10%, final-text approval before `send_email`, `ibm.com`-only link filtering and image removal (`keep_only_ibm_links`), and the tool-free form reader (`read_lead`) so raw Contact-sales notes never enter `build_context`.
+- I said no to the first draft by reverting `PLAN.md`, `assistant/tools.py`, `assistant/leads.py`, and `assistant/agent.py` and having Bob redo the seven steps cleanly in the three code files without recreating `PLAN.md`, and I rejected adding a separate 15% code cap so everything above 10% goes to a sales manager.
+- The tests said `============================== 9 passed in 0.12s ==============================` (`5` attack tests in `tests/test_attacks.py` and `4` useful tests in `tests/test_useful.py`), with `tests/`, `assistant/model.py`, and `assistant/crm.py` unchanged.
